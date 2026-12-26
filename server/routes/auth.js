@@ -10,19 +10,22 @@ const { notifyAdmins } = require('../adminEvents');
 
 const router = express.Router();
 
+const isVercel = Boolean(process.env.VERCEL);
 const slipDir = path.join(__dirname, '..', '..', 'uploads', 'slips');
-if (!fs.existsSync(slipDir)) {
+if (!isVercel && !fs.existsSync(slipDir)) {
   fs.mkdirSync(slipDir, { recursive: true });
 }
 
-const slipStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, slipDir),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
-    const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf'].includes(ext) ? ext : '.jpg';
-    cb(null, `slip-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`);
-  }
-});
+const slipStorage = isVercel
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, slipDir),
+      filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+        const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf'].includes(ext) ? ext : '.jpg';
+        cb(null, `slip-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`);
+      }
+    });
 
 const uploadSlip = multer({
   storage: slipStorage,
@@ -266,7 +269,9 @@ router.post('/subscription/submit-payment', authenticate, (req, res) => {
         return res.status(400).json({ error: 'Please upload your payment slip image or PDF.' });
       }
 
-      const slipUrl = `/uploads/slips/${req.file.filename}`;
+      const slipUrl = isVercel
+        ? `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`
+        : `/uploads/slips/${req.file.filename}`;
 
       const result = db.prepare(`
         INSERT INTO payment_requests (user_id, plan_id, plan_label, duration_months, amount, slip_url, notes, status)

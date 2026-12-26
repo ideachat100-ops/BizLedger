@@ -8,20 +8,23 @@ const { authenticate, requireActiveSubscription } = require('../middleware/auth'
 
 const router = express.Router();
 
+const isVercel = Boolean(process.env.VERCEL);
 const uploadDir = path.join(__dirname, '..', '..', 'uploads', 'bills');
-if (!fs.existsSync(uploadDir)) {
+if (!isVercel && !fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
-    const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf'].includes(ext) ? ext : '.jpg';
-    const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`;
-    cb(null, unique);
-  }
-});
+const storage = isVercel
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, uploadDir),
+      filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+        const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf'].includes(ext) ? ext : '.jpg';
+        const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`;
+        cb(null, unique);
+      }
+    });
 
 const upload = multer({
   storage,
@@ -215,9 +218,11 @@ router.delete('/:id', (req, res) => {
 
     const photos = db.prepare('SELECT bill_photo_url FROM expenses WHERE project_id = ? AND bill_photo_url IS NOT NULL').all(projectId);
     for (const row of photos) {
-      const filePath = path.join(__dirname, '..', '..', row.bill_photo_url.replace(/^\//, ''));
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
+      if (row.bill_photo_url && row.bill_photo_url.startsWith('/uploads/')) {
+        const filePath = path.join(__dirname, '..', '..', row.bill_photo_url.replace(/^\//, ''));
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
       }
     }
 
@@ -257,7 +262,11 @@ router.post('/:id/expenses', requireActiveSubscription, (req, res) => {
         return res.status(400).json({ error: 'A valid expense price greater than 0 is required.' });
       }
 
-      const billPhotoUrl = req.file ? `/uploads/bills/${req.file.filename}` : null;
+      const billPhotoUrl = req.file
+        ? isVercel
+          ? `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`
+          : `/uploads/bills/${req.file.filename}`
+        : null;
       const dateStr = expenseDate && String(expenseDate).trim()
         ? String(expenseDate).trim()
         : new Date().toISOString().slice(0, 10);
@@ -300,7 +309,7 @@ router.delete('/:id/expenses/:expenseId', (req, res) => {
       return res.status(404).json({ error: 'Expense not found.' });
     }
 
-    if (existing.bill_photo_url) {
+    if (existing.bill_photo_url && existing.bill_photo_url.startsWith('/uploads/')) {
       const filePath = path.join(__dirname, '..', '..', existing.bill_photo_url.replace(/^\//, ''));
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     }

@@ -15,12 +15,16 @@ app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Static uploaded bill photos
-const uploadsPath = path.join(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadsPath)) {
-  fs.mkdirSync(uploadsPath, { recursive: true });
+const isVercel = Boolean(process.env.VERCEL);
+
+// Static uploaded bill photos (local / persistent disk mode)
+if (!isVercel) {
+  const uploadsPath = path.join(__dirname, '..', 'uploads');
+  if (!fs.existsSync(uploadsPath)) {
+    fs.mkdirSync(uploadsPath, { recursive: true });
+  }
+  app.use('/uploads', express.static(uploadsPath));
 }
-app.use('/uploads', express.static(uploadsPath));
 
 // API routes
 app.use('/api/auth', authRoutes);
@@ -68,6 +72,10 @@ if (fs.existsSync(clientDist)) {
   });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`BizLedger server running on http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`BizLedger server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

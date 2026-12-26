@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Digital Business Project Expense, Sales & Profit Management System",
   "main": "server/index.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "node --watch server/index.js",
     "start": "node server/index.js",

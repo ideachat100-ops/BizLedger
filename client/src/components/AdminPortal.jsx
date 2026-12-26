@@ -88,12 +88,36 @@ export default function AdminPortal() {
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
+  const knownPendingIdsRef = useRef(new Set());
+  const initializedRef = useRef(false);
 
   const loadOverview = useCallback(async () => {
     try {
       const data = await adminFetch('/api/admin/overview');
       setStats(data.stats);
-      setPayments(data.payments || []);
+      const list = data.payments || [];
+      setPayments(list);
+
+      const pendingList = list.filter((p) => p.status === 'pending');
+      if (initializedRef.current) {
+        for (const p of pendingList) {
+          if (!knownPendingIdsRef.current.has(p.id)) {
+            playNotificationBeep();
+            setToast({
+              id: p.id,
+              business_name: p.business_name,
+              full_name: p.full_name,
+              plan_label: p.plan_label,
+              amount: p.amount,
+              payment: p
+            });
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => setToast(null), 8000);
+          }
+        }
+      }
+      knownPendingIdsRef.current = new Set(pendingList.map((p) => p.id));
+      initializedRef.current = true;
     } catch (err) {
       console.error(err);
     }
@@ -152,6 +176,15 @@ export default function AdminPortal() {
       es.close();
       setSseConnected(false);
     };
+  }, [admin, loadOverview]);
+
+  // Polling fallback (for serverless hosts like Vercel where SSE cannot stay open)
+  useEffect(() => {
+    if (!admin) return;
+    const interval = setInterval(() => {
+      loadOverview();
+    }, 5000);
+    return () => clearInterval(interval);
   }, [admin, loadOverview]);
 
   const handleLogin = async (e) => {
