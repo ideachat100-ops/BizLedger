@@ -1,0 +1,18 @@
+{
+  "name": "BizLedger — Business Expense & Profit Manager",
+  "short_name": "BizLedger",
+  "description": "Track project expenses, bill photos, sales invoices, and net profits digitally.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
